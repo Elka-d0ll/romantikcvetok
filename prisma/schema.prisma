@@ -1,0 +1,170 @@
+// Define database connection via the `DATABASE_URL` env var
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+// Define custom output path for generated Prisma Client
+generator client {
+    provider = "prisma-client-js"
+    output   = "../app/generated/prisma-client"
+}
+
+model User {
+    id Int @id @default(autoincrement())
+
+    fullName String
+    email    String    @unique
+    password String
+    role     UserRole  @default(USER)
+    varified DateTime?
+
+    provider   String? //соц сеть пользователя. Если регистрация через почту гитхаб
+    providerId String?
+
+    cart             Cart?
+    order            Order[]
+    verificationCode VerificationCode?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+model Category {
+    id Int @id @default(autoincrement())
+
+    name    String    @unique
+    product Product[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+// Это группировка похожих товаров. Например букет один, но цвета разные. Вот!!
+// При выводе 
+model ProductGroup {
+    id Int @id @default(autoincrement())
+
+    name     String
+    variants Product[]
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+// Готовые продукты. Это букеты корзинки. Составляюще могут быть необязательны.
+// Вариации товара. Например, букет можно заказать на 5/9/15 цветов. В наличии может быть 15 крассный роз, но желтых 5
+model Product {
+    id Int @id @default(autoincrement())
+
+    isActive Boolean @default(true) //неактивные не высвечиваются на странице товаров
+    name     String
+    imageUrl String
+    price    Int
+    size     Size? //размер будет у букетов
+    color    Int? // букет можно выбрать из разных цветов
+
+    // Связь many-to-many
+    components Product[] @relation("ProductComponents")
+    parentOf   Product[] @relation("ProductComponents")
+
+    cartItem CartItem[]
+
+    category   Category @relation(fields: [categoryId], references: [id])
+    categoryId Int
+
+    group   ProductGroup? @relation(fields: [groupId], references: [id])
+    groupId Int?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+// Корзина может существовать без пользователя
+model Cart {
+    id Int @id @default(autoincrement())
+
+    user   User? @relation(fields: [userId], references: [id])
+    userId Int?  @unique
+
+    cartItem CartItem[]
+
+    token String
+
+    totoalAmount Int @default(0)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+model CartItem {
+    id Int @id @default(autoincrement())
+
+    cart   Cart @relation(fields: [cartId], references: [id])
+    cartId Int
+
+    product   Product @relation(fields: [productId], references: [id])
+    productId Int
+
+    quantity Int @default(0)
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+// Для истории заказов
+model Order {
+    id Int @id @default(autoincrement())
+
+    user   User? @relation(fields: [userId], references: [id])
+    userId Int
+
+    token String
+
+    totalAmount Int
+    status      OrderStatus
+    paymantId   String?
+
+    items Json
+
+    fullName String
+    address  String
+    email    String
+    phone    String
+    comment  String?
+
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+}
+
+model VerificationCode {
+    id Int @id @default(autoincrement())
+
+    user   User @relation(fields: [userId], references: [id])
+    userId Int  @unique
+
+    code String @unique
+
+    createdAt DateTime @default(now())
+
+    @@unique([userId, code])
+}
+
+enum OrderStatus {
+    PENDING // создал не оплатил
+    SUCCEEDED // оплатил
+    CANCELLED // не хватило денег или ошибка отменить
+}
+
+enum UserRole {
+    USER
+    ADMIN
+}
+
+enum Size {
+    XS
+    S
+    M
+    L
+    XL
+}
