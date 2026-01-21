@@ -1,23 +1,45 @@
 // Когда добавляешь параллельный роут (модальное окно) нужно перезагружать проект
-import { ChooseProductModal } from "@/components/shared";
+import { ChooseProductModal } from "@/shared/components/shared";
 import { prisma } from "@/prisma/prisma-client"
 import { notFound } from "next/navigation"
 
-export default async function ProductModalPage({ params: { id } }: { params: { id: string } }) {
-    const product = await prisma.product.findFirst({
-        where: {
-            id: Number(id)
-        },
-        include: {
-            components: true,
-        }
-    })
+type PageProps = { params: { id: string } };
 
-    console.log('product', product);
+export default async function ProductModalPage(props: Awaited<PageProps>) {
+    const { id } = await props.params;
     
-    if(!product) {
-        return notFound()
+    const selectedProduct = await prisma.product.findUnique({
+        where: { id: Number(id) },
+        include: { components: true }
+    });
+
+    if (!selectedProduct) {
+        return notFound();
     }
 
-    return <ChooseProductModal product={product}/>
+    if (!selectedProduct.groupId) {
+        const fallbackGroup = {
+            id: 0,
+            name: 'Без группы',
+            createdAt: selectedProduct.createdAt,
+            updatedAt: selectedProduct.updatedAt,
+            variants: [selectedProduct]
+        };
+        return <ChooseProductModal productGroup={fallbackGroup} selectedProductId={selectedProduct.id}/>;
+    }
+
+    const groupWithProducts = await prisma.productGroup.findUnique({
+        where: { id: Number(selectedProduct.groupId) },
+        include: {
+            variants: {
+                include: { components: true }
+            }
+        }
+    });
+
+    if (!groupWithProducts) {
+        return notFound();
+    }
+    
+    return <ChooseProductModal productGroup={groupWithProducts} selectedProductId={selectedProduct.id} />;
 }
